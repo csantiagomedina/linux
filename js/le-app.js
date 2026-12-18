@@ -11,14 +11,23 @@ const NUM=[3,5,5,4,3],LABN=[0,1,2,1,1],CMDN=[0,1,1,1,1];
 const dOf=t=>parseInt(String(t).charAt(2),10)-1;
 BANK.forEach(q=>{q.d=dOf(q.t);q.kind=q.k||"mcq"});
 const shuffle=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+const SEENK="casm-le-vistas",TABK="casm-le-tab";
+const qid=x=>String(x.t||"")+"|"+String(x.q||x.title||"");
+const hsh=s=>{let h=5381;for(let i=0;i<s.length;i++)h=((h<<5)+h+s.charCodeAt(i))|0;return (h>>>0).toString(36)};
+const seenGet=()=>{try{const a=JSON.parse(localStorage.getItem(SEENK)||"[]");return new Set(Array.isArray(a)?a:[])}catch(e){return new Set()}};
+const seenPut=s=>{try{localStorage.setItem(SEENK,JSON.stringify([...s]))}catch(e){}};
+/* Toma n del grupo sin repetir lo ya visto en este navegador; si el grupo se agota, lo reinicia. */
+function pickFresh(pool,n,seen){const id=x=>hsh(qid(x));let out=shuffle(pool.filter(x=>!seen.has(id(x)))).slice(0,n);
+  if(out.length<n){pool.forEach(x=>seen.delete(id(x)));out=out.concat(shuffle(pool.filter(x=>!out.includes(x))).slice(0,n-out.length))}
+  out.forEach(x=>seen.add(id(x)));return out}
 const clone=o=>JSON.parse(JSON.stringify(o));
 const isMulti=q=>Array.isArray(q.a);
 function mixOpts(m){const p=shuffle([0,1,2,3]);const r=Object.assign({},m,{o:p.map(i=>m.o[i]),w:m.w?p.map(i=>m.w[i]):null});r.a=isMulti(m)?m.a.map(x=>p.indexOf(x)).sort():p.indexOf(m.a);return r}
-function bankSet(){const out=[];for(let d=0;d<5;d++){const pool=BANK.filter(x=>x.d===d);
-  const labs=shuffle(pool.filter(x=>x.kind==="lab")).slice(0,LABN[d]);
-  const cmds=shuffle(pool.filter(x=>x.kind==="cmd")).slice(0,CMDN[d]);
-  const m=shuffle(pool.filter(x=>x.kind==="mcq")).slice(0,NUM[d]-labs.length-cmds.length).map(x=>mixOpts(clone(x)));
-  out.push(...m,...cmds.map(clone),...labs.map(clone))}return out}
+function bankSet(){const seen=seenGet(),out=[];for(let d=0;d<5;d++){const pool=BANK.filter(x=>x.d===d);
+  const labs=pickFresh(pool.filter(x=>x.kind==="lab"),LABN[d],seen);
+  const cmds=pickFresh(pool.filter(x=>x.kind==="cmd"),CMDN[d],seen);
+  const m=pickFresh(pool.filter(x=>x.kind==="mcq"),NUM[d]-labs.length-cmds.length,seen).map(x=>mixOpts(clone(x)));
+  out.push(...m,...cmds.map(clone),...labs.map(clone))}seenPut(seen);return out}
 function newShell(q){const st=SH.newState(q&&q.setup);if(q&&q.setup&&q.setup.run)q.setup.run.forEach(c=>SH.enter(st,c,{silent:true}));st.hist=[];st.log=[];return st}
 const banner=q=>[`<span class="c">Ubuntu 24.04.1 LTS (GNU/Linux 6.8.0-49-generic x86_64) · equipo simulado de CASMITPro</span>`,`<span class="c">${q.kind==="mcq"?"Terminal libre: prueba comandos aquí. No cuenta para la nota.":q.kind==="cmd"?"Escribe el comando que se pide y pulsa Enter.":"Completa las tareas del laboratorio en esta terminal."}</span>`,""];
 
@@ -184,7 +193,8 @@ function fit(){const g=document.querySelector(".grid");if(innerWidth<1280){g.sty
 addEventListener("resize",fit);
 const ro=new ResizeObserver(fit);ro.observe(document.querySelector("header"));ro.observe($("resbox"));ro.observe(document.querySelector(".bar1"));
 
-if(!restore())loadSet(bankSet(),`Set: <b>banco aleatorio</b> · ${stamp()}`);
+let tabOk=false;try{tabOk=sessionStorage.getItem(TABK)==="1";sessionStorage.setItem(TABK,"1")}catch(e){}
+if(!(tabOk&&restore()))loadSet(bankSet(),`Set: <b>banco aleatorio</b> · ${stamp()}`);
 render();
 window.__LE={get S(){return S},go,exec:v=>{exec(v);after()},pick:k=>pick(S.cur,S.set[S.cur],k)};
 })();
